@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Appliance Room Designer (Prototype)</title>
+<style>
+  :root {
+    --hd-orange: #f96302;
+    --ink: #222;
+    --muted: #9aa1a8;
+    --ok: #1f9d55;
+    --warn: #c81e1e;
+    --grid: #e9ecef;
+  }
+  body { margin: 0; font-family: Inter, Segoe UI, Roboto, Arial, sans-serif; color: var(--ink); background:#fff; }
+  header {
+    display:flex; align-items:center; gap:12px; padding:12px 16px;
+    border-bottom:1px solid #eee; position:sticky; top:0; background:#fff; z-index:5;
+  }
+  header .dot { width:12px; height:12px; background:var(--hd-orange); border-radius:2px; }
+  header h1 { font-size:18px; margin:0; font-weight:700; letter-spacing:.2px; }
+  #app { display:grid; grid-template-columns: 320px 1fr 320px; gap:12px; padding:12px; }
+  /* Palette (left) */
+  .panel { border:1px solid #ececec; border-radius:8px; padding:12px; }
+  .panel h2 { font-size:14px; text-transform:uppercase; letter-spacing:.6px; color:#555; margin:0 0 8px; }
+  .appliance { border:1px dashed #cfd4d9; border-radius:8px; padding:10px; margin-bottom:10px; background:#fafbfc; cursor:grab; }
+  .appliance:last-child{ margin-bottom:0; }
+  .appliance strong { display:block; font-size:14px; }
+  .meta { color:#555; font-size:12px; }
+  .price { color:#0f7b0f; font-weight:700; font-size:13px; }
+  /* Canvas (center) */
+  #stageWrap { position:relative; border:1px solid #ececec; border-radius:8px; background:#fff; }
+  #toolbar { display:flex; gap:8px; padding:8px; border-bottom:1px solid #eee; align-items:center; flex-wrap:wrap; }
+  label { font-size:12px; color:#444; }
+  input[type=number] { width:80px; padding:6px 8px; border:1px solid #d7dbe0; border-radius:6px; }
+  button {
+    background:var(--hd-orange); color:#fff; border:none; padding:8px 12px; border-radius:6px;
+    cursor:pointer; font-weight:700; letter-spacing:.2px;
+  }
+  button.secondary { background:#f1f3f5; color:#222; }
+  #stage {
+    position:relative; height:600px; background:
+      repeating-linear-gradient(to right, #fff, #fff 19px, var(--grid) 20px),
+      repeating-linear-gradient(to bottom, #fff, #fff 19px, var(--grid) 20px);
+    border-radius:0 0 8px 8px;
+    overflow:hidden;
+  }
+  .roomBounds {
+    position:absolute; border:2px solid #adb5bd; border-style:dashed; background:rgba(173,181,189,.08);
+    box-shadow: inset 0 0 0 2px #fff;
+  }
+  .placed {
+    position:absolute; display:flex; align-items:center; justify-content:center; text-align:center;
+    border-radius:6px; color:#fff; font-size:12px; font-weight:700; user-select:none;
+    box-shadow: 0 2px 4px rgba(0,0,0,.15);
+  }
+  .type-fridge { background:#2f6fef; }
+  .type-range  { background:#c2410c; }
+  .type-dw     { background:#16a34a; }
+  .selected { outline:2px solid #111; outline-offset:2px; }
+  .swing {
+    position:absolute; border:2px dashed rgba(255,255,255,.75); border-radius:4px; pointer-events:none;
+  }
+  /* Sidebar (right) */
+  #summary .row { display:flex; align-items:center; justify-content:space-between; margin:6px 0; font-size:14px; }
+  #summary .total { font-weight:800; font-size:18px; border-top:1px solid #eee; padding-top:8px; }
+  .note { font-size:12px; color:#555; }
+  /* Toast */
+  .toast {
+    position:fixed; right:16px; bottom:16px; background:#111; color:#fff; padding:10px 12px; border-radius:8px; font-size:13px; opacity:.95;
+    box-shadow:0 4px 18px rgba(0,0,0,.25); z-index:99;
+  }
+  .ok { background:var(--ok); }
+  .warn { background:var(--warn); }
+  /* Help */
+  details { background:#f8f9fa; padding:10px; border-radius:8px; }
+  summary { cursor:pointer; font-weight:700; }
+  .kbd { background:#eee; padding:2px 6px; border-radius:4px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="dot"></div>
+  <h1>Appliance Room Designer — In‑Store Prototype</h1>
+</header>
+
+<div id="app">
+  <!-- LEFT: Palette -->
+  <section class="panel">
+    <h2>Appliances</h2>
+    <div class="appliance" draggable="true" data-type="fridge" data-w="36" data-d="34" data-price="1299" data-clearance='{"hinge":2}'>
+      <strong>36" French Door Fridge</strong>
+      <div class="meta">36w × 34d × 70h • Hinge clearance +2"</div>
+      <div class="price">$1,299</div>
+    </div>
+    <div class="appliance" draggable="true" data-type="range" data-w="30" data-d="28" data-price="799" data-clearance='{"rear":1}'>
+      <strong>30" Gas Range</strong>
+      <div class="meta">30w × 28d × 47h • Rear clearance +1"</div>
+      <div class="price">$799</div>
+    </div>
+    <div class="appliance" draggable="true" data-type="dw" data-w="24" data-d="24" data-price="599" data-clearance='{"front":20}'>
+      <strong>24" Dishwasher</strong>
+      <div class="meta">24w × 24d × 35h • Door swing +20"</div>
+      <div class="price">$599</div>
+    </div>
+
+    <details style="margin-top:12px;">
+      <summary>Tips</summary>
+      <div style="font-size:12px; color:#444; margin-top:8px;">
+        Drag items into the dashed room. Click an item to select, then use arrow keys <span class="kbd">←↑→↓</span> to nudge.
+        Use <span class="kbd">Delete</span> to remove.
+      </div>
+    </details>
+  </section>
+
+  <!-- CENTER: Stage -->
+  <section id="stageWrap" class="panel">
+    <div id="toolbar">
+      <label>Room width (in): <input type="number" id="roomW" value="144" min="60" step="6" /></label>
+      <label>Room depth (in): <input type="number" id="roomD" value="120" min="60" step="6" /></label>
+      <button id="applyRoom">Update Room</button>
+      <button id="checkFit">Check Fit</button>
+      <button class="secondary" id="share">Share/Save</button>
+      <span class="note">Scale: 1 square = 1 inch</span>
+    </div>
+    <div id="stage">
+      <div id="room" class="roomBounds" aria-label="room bounds"></div>
+    </div>
+  </section>
+
+  <!-- RIGHT: Summary -->
+  <section id="summary" class="panel">
+    <h2>Summary</h2>
+    <div id="items"></div>
+    <div class="row total">
+      <div>Total</div>
+      <div id="totalPrice">$0</div>
+    </div>
+    <details style="margin-top:12px;">
+      <summary>What Fit Checks Do</summary>
+      <ul style="margin-top:8px; padding-left:18px; font-size:13px; color:#333;">
+        <li>Inside room bounds</li>
+        <li>Door swing/clearance (hinge/front/rear)</li>
+        <li>Overlaps with other appliances</li>
+      </ul>
+    </details>
+  </section>
+</div>
+
+<div id="toast" class="toast" style="display:none;"></div>
+
+<script>
+const pxPerIn = 4; // scale: 1 inch = 4 pixels
+let room = { w: 144, d: 120 }; // inches
+let placed = []; // {id,type,w,d,price,clearance,x,y}
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function dollars(n){ return "$" + n.toLocaleString(); }
+function toast(msg, cls="ok") {
+  const t = $("#toast"); t.textContent = msg; t.className = "toast "+cls; t.style.display = "block";
+  setTimeout(()=> t.style.display="none", 2200);
+}
+function encodeState(){
+  const state = {room, placed};
+  return location.origin + location.pathname + "#state=" + encodeURIComponent(btoa(JSON.stringify(state)));
+}
+function decodeState(){
+  try{
+    const hash = new URL(location.href).hash;
+    if(!hash.startsWith("#state=")) return null;
+    const payload = decodeURIComponent(hash.slice(7));
+    return JSON.parse(atob(payload));
+  }catch(e){ return null; }
+}
+
+function renderRoom(){
+  $("#roomW").value = room.w; $("#roomD").value = room.d;
+  const $room = $("#room");
+  $room.style.width  = (room.w * pxPerIn) + "px";
+  $room.style.height = (room.d * pxPerIn) + "px";
+  const stage = $("#stage");
+  const left = Math.max(0, (stage.clientWidth  - room.w*pxPerIn)/2);
+  const top  = Math.max(0, (stage.clientHeight - room.d*pxPerIn)/2);
+  $room.style.left = left + "px";
+  $room.style.top  = top + "px";
+}
+function renderSummary(){
+  const $list = $("#items"); $list.innerHTML = "";
+  let total = 0;
+  placed.forEach(p=>{
+    total += p.price;
+    const row = document.createElement("div");
+    row.className="row";
+    row.innerHTML = `<span>${labelFor(p)} @ (${p.x}|${p.y})</span><strong>${dollars(p.price)}</strong>`;
+    $list.appendChild(row);
+  });
+  $("#totalPrice").textContent = dollars(total);
+}
+function labelFor(p){
+  const map = { fridge:"Fridge", range:"Range", dw:"Dishwasher" };
+  return map[p.type] + ` ${p.w}"×${p.d}"`;
+}
+
+let dragData = null;
+let selectedId = null;
+
+function addPlaced(p, pos){
+  const id = "a" + Math.random().toString(36).slice(2,7);
+  const node = document.createElement("div");
+  node.className = `placed type-${p.type}`;
+  node.dataset.id = id;
+  node.style.width  = (p.w*pxPerIn) + "px";
+  node.style.height = (p.d*pxPerIn) + "px";
+  node.textContent = labelFor(p);
+  $("#room").appendChild(node);
+
+  const swing = document.createElement("div");
+  swing.className="swing";
+  swing.dataset.for = id;
+  $("#room").appendChild(swing);
+
+  const obj = { id, type:p.type, w:+p.w, d:+p.d, price:+p.price,
+                clearance: p.clearance, x:pos.x, y:pos.y };
+  placed.push(obj);
+  positionNode(obj);
+  renderSummary();
+}
+
+function positionNode(p){
+  const node = document.querySelector(`.placed[data-id="${p.id}"]`);
+  node.style.left = (p.x*pxPerIn) + "px";
+  node.style.top  = (p.y*pxPerIn) + "px";
+  const sw = document.querySelector(`.swing[data-for="${p.id}"]`);
+  sw.style.display="none";
+  if(p.clearance?.hinge){
+    sw.style.display="block";
+    sw.style.left = Math.max(0, (p.x - p.clearance.hinge) * pxPerIn) + "px";
+    sw.style.top  = (p.y*pxPerIn) + "px";
+    sw.style.width  = (p.clearance.hinge*pxPerIn) + "px";
+    sw.style.height = (p.d*pxPerIn) + "px";
+  }
+  if(p.clearance?.front){
+    sw.style.display="block";
+    sw.style.left = (p.x*pxPerIn) + "px";
+    sw.style.top  = ((p.y + p.d)*pxPerIn) + "px";
+    sw.style.width  = (p.w*pxPerIn) + "px";
+    sw.style.height = (p.clearance.front*pxPerIn) + "px";
+  }
+  if(p.clearance?.rear){
+    sw.style.display="block";
+    sw.style.left = (p.x*pxPerIn) + "px";
+    sw.style.top  = Math.max(0, (p.y - p.clearance.rear)*pxPerIn) + "px";
+    sw.style.width  = (p.w*pxPerIn) + "px";
+    sw.style.height = (p.clearance.rear*pxPerIn) + "px";
+  }
+}
+
+function stagePointFromEvent(e){
+  const rect = document.querySelector("#room").getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const ix = Math.max(0, Math.min(room.w, Math.round(x/pxPerIn)));
+  const iy = Math.max(0, Math.min(room.d, Math.round(y/pxPerIn)));
+  return {ix, iy};
+}
+
+document.querySelectorAll(".appliance").forEach(a=>{
+  a.addEventListener("dragstart", (e)=> {
+    e.dataTransfer.setData("text/plain", JSON.stringify({
+      type: a.dataset.type, w:a.dataset.w, d:a.dataset.d, price:a.dataset.price,
+      clearance: JSON.parse(a.dataset.clearance || "{}")
+    }));
+  });
+});
+document.querySelector("#room").addEventListener("dragover", (e)=> e.preventDefault());
+document.querySelector("#room").addEventListener("drop", (e)=>{
+  e.preventDefault();
+  const data = JSON.parse(e.dataTransfer.getData("text/plain"));
+  const {ix,iy} = stagePointFromEvent(e);
+  addPlaced(data, {x:ix, y:iy});
+});
+
+document.querySelector("#room").addEventListener("mousedown", (e)=>{
+  const target = e.target.closest(".placed");
+  if(!target) return;
+  const id = target.dataset.id;
+  selectedId = id;
+  document.querySelectorAll(".placed").forEach(n=> n.classList.toggle("selected", n.dataset.id===id));
+  const rect = target.getBoundingClientRect();
+  dragData = { id, offsetX: (e.clientX - rect.left)/pxPerIn, offsetY:(e.clientY-rect.top)/pxPerIn };
+});
+window.addEventListener("mousemove", (e)=>{
+  if(!dragData) return;
+  const {ix,iy} = stagePointFromEvent(e);
+  const p = placed.find(o=>o.id===dragData.id);
+  p.x = Math.max(0, Math.min(room.w - p.w, Math.round(ix - dragData.offsetX)));
+  p.y = Math.max(0, Math.min(room.d - p.d, Math.round(iy - dragData.offsetY)));
+  positionNode(p);
+});
+window.addEventListener("mouseup", ()=> dragData=null);
+
+window.addEventListener("keydown", (e)=>{
+  if(!selectedId) return;
+  const p = placed.find(o=>o.id===selectedId);
+  if(!p) return;
+  if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){
+    e.preventDefault();
+    if(e.key==="ArrowLeft")  p.x = Math.max(0, p.x-1);
+    if(e.key==="ArrowRight") p.x = Math.min(room.w - p.w, p.x+1);
+    if(e.key==="ArrowUp")    p.y = Math.max(0, p.y-1);
+    if(e.key==="ArrowDown")  p.y = Math.min(room.d - p.d, p.y+1);
+    positionNode(p);
+  }
+  if(e.key==="Delete"){
+    const idx = placed.findIndex(o=>o.id===selectedId);
+    if(idx>-1){
+      placed.splice(idx,1);
+      document.querySelector(`.placed[data-id="${selectedId}"]`)?.remove();
+      document.querySelector(`.swing[data-for="${selectedId}"]`)?.remove();
+      selectedId = null;
+      renderSummary();
+    }
+  }
+});
+
+function overlaps(a,b){
+  return !(a.x + a.w <= b.x || b.x + b.w <= a.x ||
+           a.y + a.d <= b.y || b.y + b.d <= a.y);
+}
+function checkFit(){
+  const issues = [];
+  placed.forEach(p=>{
+    if(p.x < 0 || p.y < 0 || p.x + p.w > room.w || p.y + p.d > room.d){
+      issues.push(`${labelFor(p)} is outside room bounds.`);
+    }
+    if(p.clearance?.hinge && (p.x - p.clearance.hinge) < 0){
+      issues.push(`${labelFor(p)} hinge clearance collides with wall (needs ${p.clearance.hinge}" more).`);
+    }
+    if(p.clearance?.front && (p.y + p.d + p.clearance.front) > room.d){
+      issues.push(`${labelFor(p)} door swing (front) collides with wall (needs ${p.clearance.front}" more).`);
+    }
+    if(p.clearance?.rear && (p.y - p.clearance.rear) < 0){
+      issues.push(`${labelFor(p)} rear clearance collides with wall (needs ${p.clearance.rear}" more).`);
+    }
+  });
+  for(let i=0;i<placed.length;i++){
+    for(let j=i+1;j<placed.length;j++){
+      if(overlaps(placed[i], placed[j])){
+        issues.push(`${labelFor(placed[i])} overlaps ${labelFor(placed[j])}.`);
+      }
+    }
+  }
+  if(issues.length){
+    toast("Fit issues found. See alert list.", "warn");
+    alert("Fit Issues:\n- " + issues.join("\n- "));
+  } else {
+    toast("Everything fits! ✅", "ok");
+  }
+}
+
+document.querySelector("#applyRoom").addEventListener("click", ()=>{
+  room.w = Math.max(60, Math.round(+document.querySelector("#roomW").value||144));
+  room.d = Math.max(60, Math.round(+document.querySelector("#roomD").value||120));
+  renderRoom();
+  placed.forEach(p=>{
+    p.x = Math.max(0, Math.min(room.w - p.w, p.x));
+    p.y = Math.max(0, Math.min(room.d - p.d, p.y));
+    positionNode(p);
+  });
+});
+document.querySelector("#checkFit").addEventListener("click", checkFit);
+document.querySelector("#share").addEventListener("click", ()=>{
+  const url = encodeState();
+  navigator.clipboard?.writeText(url);
+  prompt("Share this URL (it includes your layout):", url);
+});
+
+function layoutFromState(st){
+  if(!st) return;
+  room = st.room || room;
+  placed = [];
+  document.querySelector("#room").innerHTML = "";
+  renderRoom();
+  (st.placed||[]).forEach(p=>{
+    const nodeData = {type:p.type, w:p.w, d:p.d, price:p.price, clearance:p.clearance};
+    addPlaced(nodeData, {x:p.x, y:p.y});
+  });
+}
+window.addEventListener("resize", renderRoom);
+renderRoom();
+const saved = decodeState(); if(saved) layoutFromState(saved);
+</script>
+</body>
+</html>
